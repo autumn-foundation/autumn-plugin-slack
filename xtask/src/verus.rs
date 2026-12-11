@@ -28,8 +28,9 @@ const Z3_WHEEL: &str = "z3_solver-4.16.0.0-py3-none-manylinux_2_27_x86_64.whl";
 /// The SHA-256 of [`Z3_WHEEL`], from `PyPI`.
 const Z3_SHA256: &str = "afae2551f795670f0522cfce82132d129c408a2694adff71eb01ba0f2ece44f9";
 
-/// The file that Verus checks.
-const SPEC: &str = crate::repo::VERUS_SPEC;
+/// The specs that Verus checks: files, or directories whose `.rs` files
+/// Verus checks one by one.
+const SPECS: &[&str] = crate::repo::VERUS_SPECS;
 
 /// Finds the download URL of [`Z3_WHEEL`] in the `PyPI` JSON of a release.
 pub fn wheel_url(pypi: &str) -> Result<String> {
@@ -146,7 +147,30 @@ fn build(src: &Path) -> Result<(PathBuf, PathBuf)> {
     Ok((source.join("target-verus/release/verus"), z3))
 }
 
-/// Builds Verus when needed and verifies [`SPEC`].
+/// The spec files of [`SPECS`], in order. A directory gives its `.rs`
+/// files, sorted. A directory with no `.rs` file is an error.
+fn spec_files(root: &Path) -> Result<Vec<PathBuf>> {
+    let mut files = Vec::new();
+    for spec in SPECS {
+        let path = root.join(spec);
+        if path.is_dir() {
+            let mut found: Vec<PathBuf> = std::fs::read_dir(&path)
+                .with_context(|| format!("read {spec}"))?
+                .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+                .filter(|file| file.extension().is_some_and(|ext| ext == "rs"))
+                .collect();
+            ensure!(!found.is_empty(), "no Verus spec in {spec}");
+            found.sort();
+            files.extend(found);
+        } else {
+            ensure!(path.is_file(), "no Verus spec {spec}");
+            files.push(path);
+        }
+    }
+    Ok(files)
+}
+
+/// Builds Verus when needed and verifies each spec of [`SPECS`].
 pub fn run(root: &Path) -> Result<()> {
     let (verus, z3) = if let Some(verus) = std::env::var_os("VERUS") {
         let z3 = std::env::var_os("VERUS_Z3_PATH").context("set VERUS_Z3_PATH with VERUS")?;
@@ -156,18 +180,26 @@ pub fn run(root: &Path) -> Result<()> {
             .map_or_else(|| path::home().join("verus-src"), PathBuf::from);
         build(&src)?
     };
-    let result = tool(&verus, root)
-        .arg(SPEC)
-        .env("VERUS_Z3_PATH", &z3)
-        .keep_output()
-        .capture()?;
-    let log = format!("{}{}", result.stdout(), result.stderr());
-    print!("{log}");
-    ensure!(result.success(), "verus exited with code {}", result.code());
-    ensure!(
-        verified(&log),
-        "want: verification results:: <n> verified, 0 errors"
-    );
+    for spec in spec_files(root)? {
+        let result = tool(&verus, root)
+            .arg(&spec)
+            .env("VERUS_Z3_PATH", &z3)
+            .keep_output()
+            .capture()?;
+        let log = format!("{}{}", result.stdout(), result.stderr());
+        print!("{log}");
+        ensure!(
+            result.success(),
+            "verus exited with code {} on {}",
+            result.code(),
+            spec.display()
+        );
+        ensure!(
+            verified(&log),
+            "{}: want: verification results:: <n> verified, 0 errors",
+            spec.display()
+        );
+    }
     Ok(())
 }
 
@@ -197,7 +229,9 @@ mod tests {
     }
 
     #[test]
-    fn the_spec_exists() {
-        assert!(crate::repo_root().join(SPEC).is_file());
+    fn each_spec_exists() {
+        assert_ne!(SPECS.len(), 0, "no Verus spec");
+        let files = spec_files(&crate::repo_root()).unwrap();
+        assert_ne!(files.len(), 0, "no spec file");
     }
 }

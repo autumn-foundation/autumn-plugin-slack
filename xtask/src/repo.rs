@@ -3,7 +3,7 @@
 use crate::{SELF_CHECK, Step, Task};
 
 /// The file that the `verus` task checks.
-pub const VERUS_SPEC: &str = "verus/policy.rs";
+pub const VERUS_SPECS: &[&str] = &["verus/policy.rs"];
 
 /// The tasks, in the order of `cargo xtask list`.
 pub const TASKS: &[Task] = &[
