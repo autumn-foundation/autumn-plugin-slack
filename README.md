@@ -1,6 +1,6 @@
 # autumn-plugin-slack
 
-Slack plugin for [autumn-web](https://autumn-web.app) 0.11.
+Slack plugin for [autumn-web](https://autumn-web.app) 0.12.
 
 - Signature-checked Slack routes: Events API, slash commands, and interactivity.
 - Typed handlers by event type, command, `action_id`, or `callback_id`.
@@ -12,7 +12,7 @@ Slack plugin for [autumn-web](https://autumn-web.app) 0.11.
 
 ```toml
 [dependencies]
-autumn-plugin-slack = "0.5"
+autumn-plugin-slack = "0.6"
 ```
 
 ```rust,no_run
